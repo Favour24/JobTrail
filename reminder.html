@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>JobTrail – Reminders</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <nav class="nav">
+    <a href="dashboard.html" class="nav-logo">Job<span>Trail</span></a>
+    <div class="nav-links">
+      <a href="dashboard.html" class="nav-link nav-link-mob">Dashboard</a>
+      <a href="add-application.html" class="nav-link">Add Application</a>
+      <a href="reminder.html" class="nav-link active">Reminders</a>
+    </div>
+    <div class="nav-right">
+      <div class="avatar">U</div>
+      <button class="btn btn-ghost btn-sm" id="logoutBtn">Logout</button>
+    </div>
+  </nav>
+
+  <div class="container">
+    <a href="dashboard.html" class="back-link">← Back to Dashboard</a>
+
+    <div class="page-header">
+      <div class="page-header-left">
+        <h1 class="page-title">Reminders</h1>
+        <p class="page-subtitle">Stay on top of follow-ups, interviews, and deadlines.</p>
+      </div>
+    </div>
+
+    <div style="display:grid;grid-template-columns:1fr 360px;gap:24px;align-items:start;" id="mainGrid">
+
+      <!-- List -->
+      <div>
+        <div class="section-header">
+          <span class="section-title">All Reminders</span>
+        </div>
+        <div id="remList"></div>
+      </div>
+
+      <!-- Form -->
+      <div class="form-card" style="padding:28px;">
+        <div class="section-title" style="margin-bottom:20px;">New Reminder</div>
+
+        <div class="form-group">
+          <label class="form-label">Reminder Type <span class="req">*</span></label>
+          <select id="fType" class="form-select">
+            <option value="Follow up">📩 Follow up</option>
+            <option value="Interview">🗓️ Interview</option>
+            <option value="Deadline">⏰ Deadline</option>
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label">Link to Application</label>
+          <select id="fApp" class="form-select">
+            <option value="">— None —</option>
+          </select>
+        </div>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label class="form-label">Date <span class="req">*</span></label>
+            <input id="fDate" type="date" class="form-input" />
+          </div>
+          <div class="form-group">
+            <label class="form-label">Time</label>
+            <input id="fTime" type="time" class="form-input" />
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label">Message <span class="req">*</span></label>
+          <textarea id="fMessage" class="form-textarea" style="min-height:70px;" placeholder="e.g. Follow up with Paystack on interview status"></textarea>
+        </div>
+
+        <div id="formError" style="color:var(--red);font-size:13px;margin-bottom:10px;display:none;"></div>
+
+        <button class="btn btn-primary" style="width:100%;justify-content:center;" onclick="saveReminder()">
+          🔔 Save Reminder
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast"></div>
+  <script src="script.js"></script>
+  <script>
+    if (!requireAuth()) throw '';
+    initNavUser();
+
+    // Pre-fill appId from query param
+    const params = new URLSearchParams(window.location.search);
+    const preAppId = params.get('appId');
+
+    function populateAppSelect() {
+      const sel = document.getElementById('fApp');
+      const apps = getApps();
+      apps.forEach(a => {
+        const opt = document.createElement('option');
+        opt.value = a.id;
+        opt.textContent = a.company + ' – ' + a.role;
+        if (a.id === preAppId) opt.selected = true;
+        sel.appendChild(opt);
+      });
+    }
+
+    function renderReminders() {
+      const rems = getReminders();
+      const c = document.getElementById('remList');
+      if (!rems.length) {
+        c.innerHTML = `<div class="empty-state" style="padding:40px 0;"><div class="e-icon">🔔</div><h3>No reminders yet</h3><p>Use the form to add your first reminder.</p></div>`;
+        return;
+      }
+      const sorted = [...rems].sort((a,b) => new Date(a.date) - new Date(b.date));
+      const apps = getApps();
+      c.innerHTML = `<div class="reminders-list">${sorted.map(r => {
+        const linked = apps.find(a => a.id === r.appId);
+        return `
+          <div class="reminder-item">
+            <div class="reminder-icon">${reminderIcon(r.type)}</div>
+            <div class="reminder-body">
+              <div class="reminder-msg">${esc(r.message)}</div>
+              <div class="reminder-meta">
+                <span class="tag-type">${esc(r.type)}</span>
+                ${r.time ? ' · ' + r.time : ''}
+                ${linked ? ' · <a href="application-details.html?id=' + linked.id + '" style="color:var(--accent);text-decoration:none;font-size:12px;">' + esc(linked.company) + '</a>' : ''}
+              </div>
+            </div>
+            <div class="reminder-date">${fmtDate(r.date)}</div>
+            <button class="icon-btn reminder-del" onclick="delRem('${r.id}')">✕</button>
+          </div>`;
+      }).join('')}</div>`;
+    }
+
+    function saveReminder() {
+      const type = document.getElementById('fType').value;
+      const appId = document.getElementById('fApp').value;
+      const date = document.getElementById('fDate').value;
+      const time = document.getElementById('fTime').value;
+      const message = document.getElementById('fMessage').value.trim();
+      const err = document.getElementById('formError');
+      err.style.display = 'none';
+
+      if (!date) { err.textContent = 'Please select a date.'; err.style.display = ''; return; }
+      if (!message) { err.textContent = 'Please enter a message.'; err.style.display = ''; return; }
+
+      addReminder({ type, appId: appId || '', date, time, message });
+
+      // Reset form
+      document.getElementById('fDate').value = '';
+      document.getElementById('fTime').value = '';
+      document.getElementById('fMessage').value = '';
+
+      showToast('Reminder saved ✓');
+      renderReminders();
+    }
+
+    function delRem(id) { deleteReminder(id); renderReminders(); showToast('Reminder removed.'); }
+
+    // Pre-fill today's date
+    document.getElementById('fDate').value = new Date().toISOString().split('T')[0];
+
+    // Auto-fill message when app selected
+    document.getElementById('fApp').addEventListener('change', function() {
+      const app = getApp(this.value);
+      if (app) {
+        const type = document.getElementById('fType').value;
+        document.getElementById('fMessage').value = type + ' with ' + app.company;
+      }
+    });
+    document.getElementById('fType').addEventListener('change', function() {
+      const appSel = document.getElementById('fApp');
+      const app = getApp(appSel.value);
+      if (app) document.getElementById('fMessage').value = this.value + ' with ' + app.company;
+    });
+
+    // Handle mobile grid
+    function checkLayout() {
+      const grid = document.getElementById('mainGrid');
+      if (window.innerWidth < 700) grid.style.gridTemplateColumns = '1fr';
+      else grid.style.gridTemplateColumns = '1fr 360px';
+    }
+    window.addEventListener('resize', checkLayout);
+    checkLayout();
+
+    populateAppSelect();
+    renderReminders();
+  </script>
+</body>
+</html>

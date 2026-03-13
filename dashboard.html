@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>JobTrail – Dashboard</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <nav class="nav">
+    <a href="dashboard.html" class="nav-logo">Job<span>Trail</span></a>
+    <div class="nav-links">
+      <a href="dashboard.html" class="nav-link active nav-link-mob">Dashboard</a>
+      <a href="add-application.html" class="nav-link">Add Application</a>
+      <a href="reminder.html" class="nav-link">Reminders</a>
+    </div>
+    <div class="nav-right">
+      <div class="avatar" title="Account">U</div>
+      <button class="btn btn-ghost btn-sm" id="logoutBtn">Logout</button>
+    </div>
+  </nav>
+
+  <div class="container">
+    <!-- Header -->
+    <div class="page-header">
+      <div class="page-header-left">
+        <h1 class="page-title">Applications Overview</h1>
+        <p class="page-subtitle">Track every opportunity in one place.</p>
+      </div>
+      <a href="add-application.html" class="btn btn-primary">＋ Add New Application</a>
+    </div>
+
+    <!-- Stats -->
+    <div class="stats-row">
+      <div class="stat-card c-total"><div class="stat-label">Total</div><div class="stat-value" id="statTotal">0</div></div>
+      <div class="stat-card c-applied"><div class="stat-label">Applied</div><div class="stat-value" id="statApplied">0</div></div>
+      <div class="stat-card c-interview"><div class="stat-label">Interview</div><div class="stat-value" id="statInterview">0</div></div>
+      <div class="stat-card c-offer"><div class="stat-label">Offer</div><div class="stat-value" id="statOffer">0</div></div>
+    </div>
+
+    <!-- Applications list -->
+    <div class="section-header">
+      <span class="section-title">Recent Applications</span>
+      <div style="display:flex;gap:8px;align-items:center;">
+        <input id="searchInput" class="form-input" style="width:200px;padding:7px 12px;font-size:13px;" placeholder="🔍  Search…" oninput="renderApps()" />
+      </div>
+    </div>
+
+    <div id="appsContainer"></div>
+
+    <div class="divider"></div>
+
+    <!-- Reminders -->
+    <div class="section-header">
+      <span class="section-title">Upcoming Reminders</span>
+      <a href="reminder.html" class="btn btn-ghost btn-sm">＋ Add Reminder</a>
+    </div>
+    <div id="remindersContainer"></div>
+  </div>
+
+  <!-- Delete confirm modal -->
+  <div class="modal-overlay" id="deleteModal">
+    <div class="modal">
+      <div class="modal-title">Delete Application?</div>
+      <p style="font-size:14px;color:var(--text-muted);">This will permanently remove the application and any linked reminders. This cannot be undone.</p>
+      <div class="modal-actions">
+        <button class="btn btn-ghost" onclick="closeModal('deleteModal')">Cancel</button>
+        <button class="btn btn-danger" id="confirmDeleteBtn">Delete</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast"></div>
+  <script src="script.js"></script>
+  <script>
+    if (!requireAuth()) throw '';
+    initNavUser();
+
+    function renderStats() {
+      const apps = getApps();
+      document.getElementById('statTotal').textContent = apps.length;
+      document.getElementById('statApplied').textContent = apps.filter(a => a.status === 'Applied').length;
+      document.getElementById('statInterview').textContent = apps.filter(a => a.status === 'Interview').length;
+      document.getElementById('statOffer').textContent = apps.filter(a => a.status === 'Offer').length;
+    }
+
+    function renderApps() {
+      const q = (document.getElementById('searchInput')?.value || '').toLowerCase();
+      let apps = getApps();
+      if (q) apps = apps.filter(a =>
+        a.company.toLowerCase().includes(q) || a.role.toLowerCase().includes(q) || a.status.toLowerCase().includes(q)
+      );
+
+      const c = document.getElementById('appsContainer');
+      if (!apps.length) {
+        c.innerHTML = `<div class="app-table"><div class="empty-state"><div class="e-icon">📋</div><h3>No applications yet</h3><p>Hit "Add New Application" to get started.</p></div></div>`;
+        return;
+      }
+
+      const rows = apps.map(a => `
+        <a class="app-row" href="application-details.html?id=${a.id}">
+          <div class="app-company">${esc(a.company)}</div>
+          <div class="app-role">${esc(a.role)}</div>
+          <div class="app-date h-date">${fmtDate(a.date)}</div>
+          <div><span class="badge badge-${statusClass(a.status)}">${esc(a.status)}</span></div>
+          <div class="app-action">
+            <button class="icon-btn" title="Delete" onclick="confirmDelete(event,'${a.id}')">🗑</button>
+          </div>
+        </a>`).join('');
+
+      c.innerHTML = `
+        <div class="app-table">
+          <div class="app-table-header">
+            <span>Company</span><span>Role</span><span class="h-date">Applied</span><span>Status</span><span></span>
+          </div>
+          ${rows}
+        </div>`;
+    }
+
+    function renderReminders() {
+      const rems = getReminders();
+      const c = document.getElementById('remindersContainer');
+      if (!rems.length) {
+        c.innerHTML = `<div class="empty-state" style="padding:32px 0;"><div class="e-icon">🔔</div><h3>No reminders set</h3><p>Add a reminder to stay on top of follow-ups.</p></div>`;
+        return;
+      }
+      const sorted = [...rems].sort((a,b) => new Date(a.date) - new Date(b.date));
+      c.innerHTML = `<div class="reminders-list">${sorted.map(r => `
+        <div class="reminder-item">
+          <div class="reminder-icon">${reminderIcon(r.type)}</div>
+          <div class="reminder-body">
+            <div class="reminder-msg">${esc(r.message)}</div>
+            <div class="reminder-meta"><span class="tag-type">${esc(r.type)}</span>${r.time ? ' · ' + r.time : ''}</div>
+          </div>
+          <div class="reminder-date">${fmtDate(r.date)}</div>
+          <button class="icon-btn reminder-del" title="Delete reminder" onclick="delRem('${r.id}')">✕</button>
+        </div>`).join('')}</div>`;
+    }
+
+    let pendingDeleteId = null;
+    function confirmDelete(e, id) {
+      e.preventDefault(); e.stopPropagation();
+      pendingDeleteId = id;
+      openModal('deleteModal');
+    }
+    document.getElementById('confirmDeleteBtn').addEventListener('click', () => {
+      if (pendingDeleteId) { deleteApp(pendingDeleteId); pendingDeleteId = null; }
+      closeModal('deleteModal');
+      renderAll();
+      showToast('Application deleted.');
+    });
+
+    function delRem(id) { deleteReminder(id); renderReminders(); showToast('Reminder removed.'); }
+
+    function renderAll() { renderStats(); renderApps(); renderReminders(); }
+    renderAll();
+  </script>
+</body>
+</html>

@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>JobTrail – Add Application</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <nav class="nav">
+    <a href="dashboard.html" class="nav-logo">Job<span>Trail</span></a>
+    <div class="nav-links">
+      <a href="dashboard.html" class="nav-link nav-link-mob">Dashboard</a>
+      <a href="add-application.html" class="nav-link active">Add Application</a>
+      <a href="reminder.html" class="nav-link">Reminders</a>
+    </div>
+    <div class="nav-right">
+      <div class="avatar">U</div>
+      <button class="btn btn-ghost btn-sm" id="logoutBtn">Logout</button>
+    </div>
+  </nav>
+
+  <div class="container">
+    <a href="dashboard.html" class="back-link">← Back to Dashboard</a>
+
+    <div class="page-header">
+      <div class="page-header-left">
+        <h1 class="page-title" id="formTitle">Add New Application</h1>
+        <p class="page-subtitle">Log a job you've applied to or are planning to apply for.</p>
+      </div>
+    </div>
+
+    <div class="form-card">
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label">Company Name <span class="req">*</span></label>
+          <input id="fCompany" type="text" class="form-input" placeholder="e.g. Google" />
+        </div>
+        <div class="form-group">
+          <label class="form-label">Job Role <span class="req">*</span></label>
+          <input id="fRole" type="text" class="form-input" placeholder="e.g. Product Analyst" />
+        </div>
+      </div>
+
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label">Application Date <span class="req">*</span></label>
+          <input id="fDate" type="date" class="form-input" />
+        </div>
+        <div class="form-group">
+          <label class="form-label">Status</label>
+          <select id="fStatus" class="form-select">
+            <option value="Applied">Applied</option>
+            <option value="Interview">Interview</option>
+            <option value="Offer">Offer</option>
+            <option value="Rejected">Rejected</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label">Notes</label>
+        <textarea id="fNotes" class="form-textarea" placeholder="Add any notes about this application…"></textarea>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label">Set Reminder Date</label>
+        <input id="fReminder" type="date" class="form-input" style="max-width:260px;" />
+        <p style="font-size:12px;color:var(--text-muted);margin-top:5px;">Optional – set a follow-up date.</p>
+      </div>
+
+      <div id="formError" style="color:var(--red);font-size:13px;margin-bottom:10px;display:none;"></div>
+
+      <div class="form-actions">
+        <button class="btn btn-primary" onclick="saveApp()">💾 Save Application</button>
+        <a href="dashboard.html" class="btn btn-ghost">Cancel</a>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast"></div>
+  <script src="script.js"></script>
+  <script>
+    if (!requireAuth()) throw '';
+    initNavUser();
+
+    // Check edit mode
+    const params = new URLSearchParams(window.location.search);
+    const editId = params.get('edit');
+    let editApp = null;
+
+    if (editId) {
+      editApp = getApp(editId);
+      if (editApp) {
+        document.getElementById('formTitle').textContent = 'Edit Application';
+        document.querySelector('.page-subtitle').textContent = 'Update the details for this application.';
+        document.getElementById('fCompany').value = editApp.company || '';
+        document.getElementById('fRole').value = editApp.role || '';
+        document.getElementById('fDate').value = editApp.date || '';
+        document.getElementById('fStatus').value = editApp.status || 'Applied';
+        document.getElementById('fNotes').value = editApp.notes || '';
+        document.getElementById('fReminder').value = editApp.reminderDate || '';
+      }
+    } else {
+      // Default date to today
+      document.getElementById('fDate').value = new Date().toISOString().split('T')[0];
+    }
+
+    function saveApp() {
+      const company = document.getElementById('fCompany').value.trim();
+      const role = document.getElementById('fRole').value.trim();
+      const date = document.getElementById('fDate').value;
+      const status = document.getElementById('fStatus').value;
+      const notes = document.getElementById('fNotes').value.trim();
+      const reminderDate = document.getElementById('fReminder').value;
+      const err = document.getElementById('formError');
+      err.style.display = 'none';
+
+      if (!company) { err.textContent = 'Company name is required.'; err.style.display = ''; return; }
+      if (!role) { err.textContent = 'Job role is required.'; err.style.display = ''; return; }
+      if (!date) { err.textContent = 'Application date is required.'; err.style.display = ''; return; }
+
+      const data = { company, role, date, status, notes, reminderDate };
+
+      if (editApp) {
+        updateApp(editId, data);
+        // Update reminder date if set
+        if (reminderDate) {
+          const rems = getReminders();
+          const existing = rems.find(r => r.appId === editId);
+          if (existing) {
+            existing.date = reminderDate;
+            saveReminders(rems);
+          }
+        }
+        showToast('Application updated ✓');
+        setTimeout(() => window.location.href = 'application-details.html?id=' + editId, 900);
+      } else {
+        const app = addApp(data);
+        // Auto-create reminder if date given
+        if (reminderDate) {
+          addReminder({ appId: app.id, type: 'Follow up', date: reminderDate, time: '', message: 'Follow up with ' + company });
+        }
+        showToast('Application saved ✓');
+        setTimeout(() => window.location.href = 'dashboard.html', 900);
+      }
+    }
+  </script>
+</body>
+</html>

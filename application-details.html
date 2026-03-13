@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>JobTrail – Application Details</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <nav class="nav">
+    <a href="dashboard.html" class="nav-logo">Job<span>Trail</span></a>
+    <div class="nav-links">
+      <a href="dashboard.html" class="nav-link nav-link-mob">Dashboard</a>
+      <a href="add-application.html" class="nav-link">Add Application</a>
+      <a href="reminder.html" class="nav-link">Reminders</a>
+    </div>
+    <div class="nav-right">
+      <div class="avatar">U</div>
+      <button class="btn btn-ghost btn-sm" id="logoutBtn">Logout</button>
+    </div>
+  </nav>
+
+  <div class="container">
+    <a href="dashboard.html" class="back-link">← Back to Dashboard</a>
+
+    <div id="pageContent">
+      <!-- Filled by JS -->
+    </div>
+  </div>
+
+  <!-- Status Update Modal -->
+  <div class="modal-overlay" id="statusModal">
+    <div class="modal">
+      <div class="modal-title">Update Status</div>
+      <div class="form-group">
+        <label class="form-label">New Status</label>
+        <select id="newStatus" class="form-select">
+          <option value="Applied">Applied</option>
+          <option value="Interview">Interview</option>
+          <option value="Offer">Offer</option>
+          <option value="Rejected">Rejected</option>
+        </select>
+      </div>
+      <div class="modal-actions">
+        <button class="btn btn-ghost" onclick="closeModal('statusModal')">Cancel</button>
+        <button class="btn btn-primary" onclick="saveStatus()">Update Status</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Delete Confirm Modal -->
+  <div class="modal-overlay" id="deleteModal">
+    <div class="modal">
+      <div class="modal-title">Delete Application?</div>
+      <p style="font-size:14px;color:var(--text-muted);">This will permanently remove this application and any linked reminders.</p>
+      <div class="modal-actions">
+        <button class="btn btn-ghost" onclick="closeModal('deleteModal')">Cancel</button>
+        <button class="btn btn-danger" onclick="confirmDelete()">Delete</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast"></div>
+  <script src="script.js"></script>
+  <script>
+    if (!requireAuth()) throw '';
+    initNavUser();
+
+    const params = new URLSearchParams(window.location.search);
+    const appId = params.get('id');
+
+    function render() {
+      const app = getApp(appId);
+      if (!app) {
+        document.getElementById('pageContent').innerHTML = `
+          <div class="empty-state"><div class="e-icon">❓</div><h3>Application not found</h3><p>It may have been deleted.</p><a href="dashboard.html" class="btn btn-primary" style="margin-top:16px;">Back to Dashboard</a></div>`;
+        return;
+      }
+
+      const rems = getReminders().filter(r => r.appId === appId);
+      const remHTML = rems.length
+        ? rems.map(r => `
+            <div class="reminder-item" style="margin-bottom:8px;">
+              <div class="reminder-icon">${reminderIcon(r.type)}</div>
+              <div class="reminder-body">
+                <div class="reminder-msg">${esc(r.message)}</div>
+                <div class="reminder-meta"><span class="tag-type">${esc(r.type)}</span>${r.time ? ' · ' + r.time : ''}</div>
+              </div>
+              <div class="reminder-date">${fmtDate(r.date)}</div>
+              <button class="icon-btn reminder-del" onclick="delRem('${r.id}')">✕</button>
+            </div>`).join('')
+        : `<p style="font-size:13px;color:var(--text-muted);">No reminders set for this application.</p>`;
+
+      document.getElementById('pageContent').innerHTML = `
+        <div class="page-header">
+          <div class="page-header-left">
+            <h1 class="page-title">${esc(app.company)}</h1>
+            <p class="page-subtitle">${esc(app.role)}</p>
+          </div>
+          <span class="badge badge-${statusClass(app.status)}" style="font-size:13px;padding:6px 14px;">${esc(app.status)}</span>
+        </div>
+
+        <div class="detail-main">
+          <div class="card">
+            <div class="detail-field">
+              <div class="detail-field-label">Company</div>
+              <div class="detail-field-value">${esc(app.company)}</div>
+            </div>
+            <div class="detail-field">
+              <div class="detail-field-label">Role</div>
+              <div class="detail-field-value">${esc(app.role)}</div>
+            </div>
+            <div class="detail-field">
+              <div class="detail-field-label">Applied Date</div>
+              <div class="detail-field-value">${fmtDate(app.date)}</div>
+            </div>
+            <div class="detail-field">
+              <div class="detail-field-label">Status</div>
+              <div class="detail-field-value"><span class="badge badge-${statusClass(app.status)}">${esc(app.status)}</span></div>
+            </div>
+            <div class="detail-field">
+              <div class="detail-field-label">Notes</div>
+              <div class="detail-field-value" style="color:${app.notes ? 'var(--text)' : 'var(--text-muted)'};">${app.notes ? esc(app.notes) : 'No notes added.'}</div>
+            </div>
+            <div class="divider" style="margin:18px 0;"></div>
+            <div class="detail-actions">
+              <button class="btn btn-primary btn-sm" onclick="openStatusModal()">✏ Update Status</button>
+              <a href="add-application.html?edit=${app.id}" class="btn btn-secondary btn-sm">Edit Application</a>
+              <button class="btn btn-danger btn-sm" onclick="openModal('deleteModal')">Delete</button>
+            </div>
+          </div>
+
+          <div class="detail-sidebar">
+            <div class="card">
+              <div class="section-title" style="margin-bottom:14px;">Reminders</div>
+              ${remHTML}
+              <div style="margin-top:14px;">
+                <a href="reminder.html?appId=${app.id}" class="btn btn-ghost btn-sm" style="width:100%;justify-content:center;">＋ Add Reminder</a>
+              </div>
+            </div>
+          </div>
+        </div>`;
+    }
+
+    function openStatusModal() {
+      const app = getApp(appId);
+      if (app) document.getElementById('newStatus').value = app.status;
+      openModal('statusModal');
+    }
+    function saveStatus() {
+      const newStatus = document.getElementById('newStatus').value;
+      updateApp(appId, { status: newStatus });
+      closeModal('statusModal');
+      showToast('Status updated to ' + newStatus + ' ✓');
+      render();
+    }
+    function confirmDelete() {
+      deleteApp(appId);
+      closeModal('deleteModal');
+      showToast('Application deleted.');
+      setTimeout(() => window.location.href = 'dashboard.html', 900);
+    }
+    function delRem(id) { deleteReminder(id); render(); showToast('Reminder removed.'); }
+
+    render();
+  </script>
+</body>
+</html>
